@@ -1,0 +1,2 @@
+#Local database configuration
+config/database.php
