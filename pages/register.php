@@ -20,7 +20,7 @@ if($password !== $confirm_password){
     $message = "Passwords do not match.";
 } else {
 
-//DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: SQL query directly includes user input
+//DELIBERATELY INSECURE: SENSITIVE DATA EXPOSURE: SQL query directly includes user input
 //Storing the password directly in the database without hashing is insecure. In a real application, you should hash the password before storing it.
 $sql = "INSERT INTO users (username, email, password_hash)
 VALUES ('$username', '$email', '$password')";

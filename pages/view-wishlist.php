@@ -18,6 +18,9 @@ $user_id = $_SESSION['user_id'];
 
 $message = "";
 
+//DELIBERATELY INSECURE: REFLECTED XSS VULNERABILITY: Get search input from URL 
+$search = $_GET['search'] ?? '';
+
 //DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: User input is directly included in SQL
 $sql = "SELECT * FROM wishlists 
 WHERE user_id = '$user_id'";
@@ -92,6 +95,26 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
 <body>
 <h1>Christmas Wishlists</h1>
 
+<form method="GET" action="view-wishlist.php"
+<label for="search">Search Wishlists:</label>
+<input type="text"
+           id="search"
+           name="search"
+           placeholder="Enter wishlist title">
+
+    <button type="submit">Search</button>
+
+</form>
+
+<!-- DELIBERATELY INSECURE: REFLECTED XSS VULNERABILITY: $search is deliberately unencoded -->
+<?php if (!empty($search)): ?>
+
+    <p>
+        Search results for: <?php echo $search; ?>
+    </p>
+
+<?php endif; ?>
+
 <?php if (!empty($message)): ?>
 
     <p><?php echo $message; ?></p>
@@ -106,6 +129,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
 
         <?php foreach ($wishlists as $wishlist): ?>
             
+            <!--DELIBERATELY INSECURE: STORED XSS VULNERABILITY: Information retrieved from the database is directly echoed to the page without encoding -->
             <h2><?php echo $wishlist['title']; ?></h2>
             <p><?php echo $wishlist['description']; ?></p>
 
@@ -132,6 +156,7 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
             <?php else: ?>
 
                 <?php foreach ($items as $item): ?>
+                    <!-- DELIBERATELY INSECURE -->
                     <h4><?php echo $item['gift_name']; ?></h4>
                     <p><?php echo $item['description']; ?></p>
                     <p>Price: <?php echo $item['price'] ? '€' . $item['price'] : 'Not specified'; ?></p>
@@ -182,6 +207,19 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
     <p><a href="create-wishlist.php">Create a New Wishlist</a></p>
     <p><a href="add-wishlist-item.php">Add a Gift to a Wishlist</a></p>
     <p><a href="dashboard.php">Back to Dashboard</a></p>
+
+<!-- DELIBERATELY INSECURE: DOM-BASED XSS -->
+
+<div id="welcome-message"></div>
+
+<script>
+    // Retrieve and decode the URL fragment
+    const userInput = decodeURIComponent(window.location.hash.substring(1));
+    console.log("URL input received:", userInput);
+
+    // DELIBERATELY INSECURE: DOM-based XSS
+    document.getElementById("welcome-message").innerHTML = userInput;
+</script>
 
 </body>
 </html>
