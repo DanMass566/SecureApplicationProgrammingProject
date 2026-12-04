@@ -18,20 +18,26 @@ $user_id = $_SESSION['user_id'];
 
 $message = "";
 
-//Retrieve the existing wishlists for the logged in user
+//SECURE: Retrieve wishlists using a prepared statement 
 $sql = "SELECT * FROM wishlists 
-WHERE user_id = '$user_id'";
+WHERE user_id = :user_id";
 
 try{
     
-    //Execute SQL query
-    $result = $pdo->query($sql);
+    //Prepare the statement 
+    $stmt = $pdo->prepare($sql);
+
+    //Execute the statement with the user id
+    $stmt->execute([
+        ':user_id' => $user_id
+    ]);
 
     //Fetch all wishlists for the logged in user
-    $wishlists = $result->fetchAll(PDO::FETCH_ASSOC);
+    $wishlists = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
     $message = "Sorry! Failed to retrieve wishlists, please try again.";
+    //Log the error 
     error_log($e->getMessage());
 }
 
@@ -44,24 +50,45 @@ if ($_SERVER["REQUEST_METHOD"] == "POST"){
     $description = $_POST['description'];
     $price = $_POST['price'];
 
-    //Check that the selected wishlist belongs to the logged in user
+    //SECURE: Check if wishlist belongs to user using prepared statement 
     $checkSql = "SELECT * FROM wishlists 
-    WHERE id = '$wishlist_id' 
-    AND user_id = '$user_id'";
+    WHERE id = :wishlist_id
+    AND user_id = :user_id";
 
     try{
-        $checkResult = $pdo->query($checkSql);
+
+        //Prepare the statement 
+        $checkStmt = $pdo->prepare($checkSql);
+
+        //Execute the statement with wishlist and user id 
+        $checkStmt->execute([
+            ':wishlist_id' => $wishlist_id,
+            ':user_id' => $user_id
+        ]);
+
+        $checkResult = $checkStmt;
         $selectedWishList = $checkResult->fetch(PDO::FETCH_ASSOC);
+        
 
         if($selectedWishList){
             //Allow optional price 
             $priceValue = ($price == '') ? NULL : $price;
 
-            //DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: User input is directly included in SQL
+            //SECURE: Insert gift using a prepared statement 
             $insertSql = "INSERT INTO wishlist_items (wishlist_id, gift_name, description, price)
-            VALUES ('$wishlist_id', '$gift_name', '$description', '$priceValue')";
+            VALUES (:wishlist_id, :gift_name, :description, :price)";
 
-            $pdo->exec($insertSql);
+            //Prepare the statement 
+            $insertStmt = $pdo->prepare($insertSql);
+
+            //Execute with the gift information
+            $insertStmt->execute([
+                ':wishlist_id' => $wishlist_id,
+                ':gift_name' => $gift_name,
+                ':description' => $description,
+                ':price' => $priceValue
+            ]);
+
             $message = "Gift added to wishlist successfully!";
 
         } else {

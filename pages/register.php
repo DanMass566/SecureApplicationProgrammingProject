@@ -20,14 +20,24 @@ if($password !== $confirm_password){
     $message = "Passwords do not match.";
 } else {
 
-//DELIBERATELY INSECURE: SENSITIVE DATA EXPOSURE: SQL query directly includes user input
-//Storing the password directly in the database without hashing is insecure. In a real application, you should hash the password before storing it.
+//SECURE: Hashing of password before storing 
+$passwordHash = password_hash($password, PASSWORD_DEFAULT);
+
+//SECURE: Use a prepared statement to prevent SQL Injection 
 $sql = "INSERT INTO users (username, email, password_hash)
-VALUES ('$username', '$email', '$password')";
+VALUES (:username, :email , :password_hash)";
 
 try{
-    //Execute the query
-    $pdo->exec($sql);
+    //Prepare the SQL statement 
+    $stmt = $pdo->prepare($sql);
+
+    //Execute the statement 
+    $stmt->execute([
+        ':username' => $username,
+        ':email' => $email,
+        ':password_hash' => $passwordHash
+    ]);
+
 
     $message = "Account created successfully!";
 

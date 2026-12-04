@@ -16,19 +16,24 @@ if($_SERVER["REQUEST_METHOD"] == "POST"){
     $username = $_POST['username'];
     $password = $_POST['password'];
 
-    //DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: User input is directly included in SQL
+    //SECURE: Retrieve the user using a prepared statement 
     $sql = "SELECT * FROM users
-    WHERE username = '$username'
-    AND password_hash = '$password'";
+    WHERE username = :username";
 
-    //Execute SQL query
-    $result = $pdo->query($sql);
+    //Prepare SQL statement 
+    $stmt = $pdo->prepare($sql);
+
+    //Execute the statement with user input
+    $stmt->execute([
+        ':username' => $username,
+    ]);
 
     //Fetch the user data
-    $user = $result->fetch(PDO::FETCH_ASSOC);
+    $user = $stmt->fetch(PDO::FETCH_ASSOC);
 
-    //Check if user exists
-    if($user){
+    //SECURE: Verifying the submitted password against stored hash
+    if($user && password_verify($password, $user['password_hash'])){
+
         //Store user information in session
         $_SESSION['user_id'] = $user['id'];
         $_SESSION['username'] = $user['username'];

@@ -25,17 +25,27 @@ if ($_SERVER["REQUEST_METHOD"] == "POST"){
     //Get the logged in user's ID
     $user_id = $_SESSION['user_id'];
 
-    //DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: User input is directly included in SQL
+    //SECURE: Use a prpared statement to prevent SQL injection
     $sql = "INSERT INTO wishlists (user_id, title, description)
-            VALUES ('$user_id', '$title', '$description')";
+            VALUES (:user_id, :title, :description)";
 
     try{
 
-        $pdo->exec($sql);
+        //Prepare the SQL statement 
+        $stmt = $pdo->prepare($sql);
+
+        //Execute the statement 
+        $stmt->execute([
+        ':user_id' => $user_id,
+        ':title' => $title,
+        ':description' => $description
+    ]);
+
         $message = "Wishlist created successfully!";
 
     } catch (PDOException $e) {
         $message = "Sorry! Failed to create wishlist, please try again.";
+        //Log the error 
         error_log($e->getMessage());
     }
 
@@ -71,6 +81,6 @@ if ($_SERVER["REQUEST_METHOD"] == "POST"){
     <p><?php echo $message; ?></p>
 
     <p><a href="dashboard.php">Back to Dashboard</a></p>
-    
+
 </body>
 </html>

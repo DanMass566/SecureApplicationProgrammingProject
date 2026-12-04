@@ -18,20 +18,24 @@ $user_id = $_SESSION['user_id'];
 
 $message = "";
 
-//DELIBERATELY INSECURE: REFLECTED XSS VULNERABILITY: Get search input from URL 
 $search = $_GET['search'] ?? '';
 
-//DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: User input is directly included in SQL
+//SECURE: Retrieve wishlists using prepared statement 
 $sql = "SELECT * FROM wishlists 
-WHERE user_id = '$user_id'";
+WHERE user_id = :user_id";
 
 try{
     
-    //Execute SQL query
-    $result = $pdo->query($sql);
+    //Prepare the SQL statement 
+    $stmt = $pdo->prepare($sql);
+
+    //Execute the statement 
+    $stmt->execute([
+        ':user_id' => $user_id
+    ]);
 
     //Fetch all wishlists for the logged in user
-    $wishlists = $result->fetchAll(PDO::FETCH_ASSOC);
+    $wishlists = $stmt->fetchAll(PDO::FETCH_ASSOC);
 
 } catch (PDOException $e) {
     $message = "Sorry! Failed to retrieve wishlists, please try again.";
@@ -43,41 +47,61 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
     $item_id = $_POST['item_id'];
     $purchased = $_POST['purchased'] === '1' ? 1 : 0;
 
-    //DELIBERATELY INSECURE: SQL INJECTION VULNERABILITY: User input is directly included in SQL
+    //SECURE: Update purchase status using a prepared statement, verification that gift belongs to the user ID currently logged in
     $updateSql = "UPDATE wishlist_items 
-                  SET purchased = '$purchased' 
-                  WHERE id = '$item_id'";
+                  SET purchased = :purchased 
+                  WHERE id = :item_id
+                  AND wishlist_id IN (SELECT id FROM wishlists WHERE user_id = :user_id)";
 
     //Purchased items status update handling            
     try {
-        $pdo->exec($updateSql);
+        
+        //Prepare the SQL statement 
+        $updateStmt = $pdo->prepare($updateSql);
+
+        //Execute the statement using the values
+        $updateStmt->execute([
+            ':purchased' => $purchased,
+            ':item_id' => $item_id,
+            ':user_id' => $user_id,
+        ]);
+
         $message = "Purchase status updated successfully!";
     } catch (PDOException $e) {
         $message = "Sorry! Failed to update purchase status, please try again.";
+        //Log the error 
         error_log($e->getMessage());
     }
 
    }
 
-       //Delete from wishlist item handling
+    //Delete from wishlist item handling
     if ($_SERVER["REQUEST_METHOD"] == "POST"
     && isset($_POST['delete_item_id'])) {
 
     $delete_item_id = $_POST['delete_item_id'];
 
-    // DELIBERATELY INSECURE: Direct SQL interpolation
+    //SECURE Delete gifts using prepared statement, verification that gift belongs to the user ID currently logged in
     $deleteSql = "DELETE FROM wishlist_items
-                  WHERE id = '$delete_item_id'";
+                  WHERE id = :item_id
+                  AND wishlist_id IN (SELECT id FROM wishlists WHERE user_id = :user_id)";
 
     try {
+        //Prepare the SQL statement 
+        $deleteStmt = $pdo->prepare($deleteSql);
 
-        $pdo->exec($deleteSql);
+        //Execute the statement with the values
+        $deleteStmt->execute([
+            ':item_id' => $delete_item_id,
+            ':user_id' => $user_id
+        ]);
 
         $message = "Gift deleted successfully!";
 
     } catch (PDOException $e) {
 
         $message = "Sorry! Failed to delete the gift.";
+        //Log the error 
         error_log($e->getMessage());
     }
 
@@ -106,11 +130,11 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
 
 </form>
 
-<!-- DELIBERATELY INSECURE: REFLECTED XSS VULNERABILITY: $search is deliberately unencoded -->
+<!-- SECURE: Prevent Reflected XSS by encoding URL input before displaying -->
 <?php if (!empty($search)): ?>
 
     <p>
-        Search results for: <?php echo $search; ?>
+        Search results for: <?php echo htmlspecialchars ($search, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');  ?>
     </p>
 
 <?php endif; ?>
@@ -129,9 +153,9 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
 
         <?php foreach ($wishlists as $wishlist): ?>
             
-            <!--DELIBERATELY INSECURE: STORED XSS VULNERABILITY: Information retrieved from the database is directly echoed to the page without encoding -->
-            <h2><?php echo $wishlist['title']; ?></h2>
-            <p><?php echo $wishlist['description']; ?></p>
+            <!--SECURE prevention of Stored XSS by encoding user generated content-->
+            <h2><?php echo htmlspecialchars ($wishlist['title'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h2>
+            <p><?php echo htmlspecialchars ($wishlist['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
 
             <h3>Gifts in this Wishlist:</h3>
 
@@ -140,13 +164,20 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
             //Get the gifts belonging to this wishlist
             $wishlist_id = $wishlist['id'];
 
-            //DELIBERATELY INSECURE
+            //SECURE: Retrieve wishlist items using a prepared statement
             $itemSql = "SELECT * FROM wishlist_items
-            WHERE wishlist_id = '$wishlist_id'";
+            WHERE wishlist_id = :wishlist_id";
 
-            $itemResult = $pdo->query($itemSql);
+            //Prepare the SQL statement 
+            $itemStmt = $pdo->prepare($itemSql);
 
-            $items = $itemResult->fetchAll(PDO::FETCH_ASSOC);
+            //Execute statement with the wishlist ID
+            $itemStmt->execute([
+                ':wishlist_id' => $wishlist_id
+            ]);
+
+
+            $items = $itemStmt->fetchAll(PDO::FETCH_ASSOC);
 
             ?>
 
@@ -156,10 +187,10 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
             <?php else: ?>
 
                 <?php foreach ($items as $item): ?>
-                    <!-- DELIBERATELY INSECURE -->
-                    <h4><?php echo $item['gift_name']; ?></h4>
-                    <p><?php echo $item['description']; ?></p>
-                    <p>Price: <?php echo $item['price'] ? '€' . $item['price'] : 'Not specified'; ?></p>
+                    <!-- SECURE: Prevention of Stored XSS by encoding gift names and descriptions -->
+                    <h4><?php echo htmlspecialchars ($item['gift_name'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></h4>
+                    <p><?php echo htmlspecialchars ($item['description'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'); ?></p>
+                    <p>Price: <?php echo $item['price'] !== null ? '€' . htmlspecialchars((string)$item['price'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8') : 'Not specified'; ?></p>
 
                     <?php if ($item['purchased']): ?>
                         <p>Status: Purchased</p>
@@ -208,17 +239,17 @@ if ($_SERVER["REQUEST_METHOD"] == "POST" && isset($_POST['item_id']) && isset($_
     <p><a href="add-wishlist-item.php">Add a Gift to a Wishlist</a></p>
     <p><a href="dashboard.php">Back to Dashboard</a></p>
 
-<!-- DELIBERATELY INSECURE: DOM-BASED XSS -->
+<!-- SECURE: Prevent DOM Based XSS by using textContent instead of innerHTML -->
 
 <div id="welcome-message"></div>
 
 <script>
-    // Retrieve and decode the URL fragment
-    const userInput = decodeURIComponent(window.location.hash.substring(1));
-    console.log("URL input received:", userInput);
 
-    // DELIBERATELY INSECURE: DOM-based XSS
-    document.getElementById("welcome-message").innerHTML = userInput;
+    //Retrieve and decode the URL fragment
+    const userInput = decodeURIComponent(window.location.hash.substring(1));
+
+    //SECURE: Display user input as text rather that interpreting as HTML
+    document.getElementById("welcome-message").textContent = userInput;
 </script>
 
 </body>
